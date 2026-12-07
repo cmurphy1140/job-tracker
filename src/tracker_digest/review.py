@@ -5,6 +5,7 @@ Decisions are appended to a JSON log so every run can be audited afterwards.
 
 
 import json
+import tempfile
 from pathlib import Path
 
 
@@ -13,7 +14,8 @@ def review(items, decide, log_path):
 
     Every decision (approved or rejected) is appended to the JSON list at
     `log_path` as {"item": str(item), "approved": bool}. The log file is created
-    if missing and never truncated.
+    if missing and never truncated. Raises ValueError if an existing log file
+    cannot be parsed as a JSON list so audit history is never silently wiped.
     """
     if not items:
         return []
@@ -21,14 +23,22 @@ def review(items, decide, log_path):
     log_file = Path(log_path)
     entries = []
     if log_file.exists():
-        try:
-            content = log_file.read_text(encoding="utf-8").strip()
-            if content:
+        content = log_file.read_text(encoding="utf-8").strip()
+        if content:
+            try:
                 loaded = json.loads(content)
-                if isinstance(loaded, list):
-                    entries = loaded
-        except Exception:
-            entries = []
+            except json.JSONDecodeError as exc:
+                raise ValueError(
+                    f"Review log {log_file} contains corrupt JSON "
+                    f"({exc.msg} at line {exc.lineno}, column {exc.colno}). "
+                    f"Fix or move the file before retrying so history is not lost."
+                ) from exc
+            if not isinstance(loaded, list):
+                raise ValueError(
+                    f"Review log {log_file} must contain a JSON list, got "
+                    f"{type(loaded).__name__}. Fix or move the file before retrying."
+                )
+            entries = loaded
 
     kept = []
     for item in items:
@@ -39,9 +49,16 @@ def review(items, decide, log_path):
             kept.append(item)
 
     log_file.parent.mkdir(parents=True, exist_ok=True)
-    import tempfile
-    with tempfile.NamedTemporaryFile("w", dir=str(log_file.parent), delete=False) as tf:
-        json.dump(entries, tf, indent=2)
-        temp_name = tf.name
-    Path(temp_name).replace(log_file)
+    temp_name = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", dir=str(log_file.parent), delete=False
+        ) as tf:
+            temp_name = tf.name
+            json.dump(entries, tf, indent=2)
+        Path(temp_name).replace(log_file)
+    except Exception:
+        if temp_name:
+            Path(temp_name).unlink(missing_ok=True)
+        raise
     return kept

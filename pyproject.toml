@@ -32,8 +32,8 @@ gmail = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/cmurphy1140/tracker-digest"
-Changelog = "https://github.com/cmurphy1140/tracker-digest/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/cmurphy1140/job-tracker"
+Changelog = "https://github.com/cmurphy1140/job-tracker/blob/main/CHANGELOG.md"
 
 [project.scripts]
 tracker-digest = "tracker_digest.cli:main"
