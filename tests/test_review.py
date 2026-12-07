@@ -30,6 +30,23 @@ class Review(unittest.TestCase):
 
     def test_nothing_to_review_writes_nothing_and_returns_empty(self):
         self.assertEqual(review([], lambda _: True, self.log), [])
+        self.assertFalse(self.log.exists())
+
+    def test_corrupt_log_raises_without_wiping_file(self):
+        corrupt = "{not valid json"
+        self.log.write_text(corrupt, encoding="utf-8")
+        with self.assertRaises(ValueError) as ctx:
+            review(["a"], lambda _: True, self.log)
+        self.assertIn("corrupt JSON", str(ctx.exception))
+        self.assertEqual(self.log.read_text(encoding="utf-8"), corrupt)
+
+    def test_non_list_log_raises_without_wiping_file(self):
+        raw = '{"unexpected": true}'
+        self.log.write_text(raw, encoding="utf-8")
+        with self.assertRaises(ValueError) as ctx:
+            review(["a"], lambda _: True, self.log)
+        self.assertIn("JSON list", str(ctx.exception))
+        self.assertEqual(self.log.read_text(encoding="utf-8"), raw)
 
 
 if __name__ == "__main__":

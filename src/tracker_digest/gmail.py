@@ -1,11 +1,10 @@
 """Create a Gmail draft from a raw message. Never sends anything.
 
-Step 2 of milestone 3 (see docs/milestone-3-design.md): the code here is
-built to be driven by an injected client and an injected Keychain runner, so
-tests never touch the network, the real Keychain, or a Google account.
-`build_gmail_client` is the only function that imports Google's libraries,
-and it only does so when actually called (lazy import), so the existing
-suite stays green with nothing installed.
+The code here is built to be driven by an injected client and an injected
+Keychain runner, so tests never touch the network, the real Keychain, or a
+Google account. `build_gmail_client` is the only function that imports Google's
+libraries, and it only does so when actually called (lazy import), so the
+existing suite stays green with nothing installed.
 """
 import subprocess
 
@@ -16,6 +15,14 @@ SCOPES = ["https://www.googleapis.com/auth/gmail.compose"]
 
 class KeychainError(Exception):
     """Raised when a Keychain item is missing or unreadable."""
+
+
+def _quote_security_arg(value: str) -> str:
+    """Quote a non-secret metadata argument for `security -i` stdin commands."""
+    if any(ch in value for ch in ("\r", "\n", "\x00")):
+        raise ValueError("Keychain metadata must not contain newline or NUL characters.")
+    escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'
 
 
 def read_keychain_secret(service: str, account: str | None = None, runner=subprocess.run) -> str:
@@ -30,12 +37,14 @@ def read_keychain_secret(service: str, account: str | None = None, runner=subpro
     if account:
         args.extend(["-a", account])
 
-    result = runner(args, capture_output=True, text=True)
+    try:
+        result = runner(args, capture_output=True, text=True)
+    except OSError as exc:
+        raise KeychainError(f"Could not run macOS `security` CLI: {exc}") from exc
     if result.returncode != 0 or not result.stdout.strip():
         raise KeychainError(
             f"Keychain item {service!r} not found or unreadable "
-            f"(exit code {result.returncode}). Add it with "
-            f"`security add-generic-password -s {service} -a <account> -w <secret>`."
+            f"(exit code {result.returncode}). Re-run `tracker-digest auth` or add it via `security -i`."
         )
     return result.stdout.strip()
 
@@ -43,17 +52,29 @@ def read_keychain_secret(service: str, account: str | None = None, runner=subpro
 def write_keychain_secret(service: str, secret: str, account: str | None = None, runner=subprocess.run) -> None:
     """Write (or overwrite) one generic-password item in the macOS Keychain.
 
+    Feeds `add-generic-password` to `security -i` via stdin using hex-encoded
+    `-X` so the secret never appears on CLI argv (visible to local `ps`
+    inspection) and JSON/quotes/newlines are preserved verbatim.
     `-U` tells `security` to update the item in place if it already exists,
     so re-running `auth` overwrites an expired refresh token instead of
-    failing on a duplicate item. `runner` is injected the same way
-    `read_keychain_secret` injects it, so no test ever shells out for real
-    or logs the secret it stores.
+    failing on a duplicate item.
     """
-    args = ["security", "add-generic-password", "-s", service, "-w", secret, "-U"]
+    hex_secret = secret.encode("utf-8").hex()
+    parts = ["add-generic-password", "-s", _quote_security_arg(service)]
     if account:
-        args.extend(["-a", account])
+        parts.extend(["-a", _quote_security_arg(account)])
+    parts.extend(["-X", hex_secret, "-U"])
+    stdin_command = " ".join(parts) + "\n"
 
-    result = runner(args, capture_output=True, text=True)
+    try:
+        result = runner(
+            ["security", "-i"],
+            input=stdin_command,
+            capture_output=True,
+            text=True,
+        )
+    except OSError as exc:
+        raise KeychainError(f"Could not run macOS `security` CLI: {exc}") from exc
     if result.returncode != 0:
         raise KeychainError(
             f"Could not write Keychain item {service!r} (exit code {result.returncode})."
@@ -98,7 +119,7 @@ def run_installed_app_flow(client_secret_json: str, scopes) -> str:
 
     Lazy-imports google_auth_oauthlib so this module (and its tests) never
     require it installed. Opens a browser via InstalledAppFlow.run_local_server
-    per docs/milestone-3-design.md step 6 — only ever called from real usage
+    (see README "Gmail drafts") — only ever called from real usage
     (`cli.py`'s `auth` command), never from a test.
     """
     import json

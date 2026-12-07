@@ -22,8 +22,7 @@ First tagged release. Standard library only; Python 3.10 or newer.
 - `auth` and `draft` subcommands that create a Gmail **draft** (never send) from the
   approved items, with credentials kept in the macOS Keychain. Optional dependencies via
   `pip install "tracker-digest[gmail]"` (mirrors `requirements-gmail.txt`).
-- Packaging (`pyproject.toml`, `__version__`), a demo transcript page
-  (`docs/demo/tracker-digest-demo.html`) and this changelog.
+- Packaging (`pyproject.toml`, `__version__`) and this changelog.
 - 33 unit tests, run in CI on Python 3.10, 3.12 and 3.14.
 
 ### Known limitations
@@ -32,4 +31,4 @@ First tagged release. Standard library only; Python 3.10 or newer.
   suite. It has not been run against a live Gmail account.
 - Not published on PyPI; install from the Git tag (see the README).
 
-[0.1.0]: https://github.com/cmurphy1140/tracker-digest/releases/tag/v0.1.0
+[0.1.0]: https://github.com/cmurphy1140/job-tracker/releases/tag/v0.1.0

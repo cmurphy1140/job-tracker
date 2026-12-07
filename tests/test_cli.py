@@ -135,9 +135,25 @@ class TestCli(unittest.TestCase):
             self.assertIn("tracker-digest-gmail", output)
             self.assertNotIn("client_id", output)  # never prints the secret
 
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_utf8_bom_csv_preserves_first_column(self):
+        csv_text = (
+            "\ufeffcompany,title,status,date_applied,last_contact,url\n"
+            "BomCo,Engineer,applied,2026-09-01,,https://example.com/bom\n"
+        )
+        with tempfile.TemporaryDirectory() as tmpdir:
+            csv_path = Path(tmpdir) / "bom.csv"
+            csv_path.write_text(csv_text, encoding="utf-8")
+            log_path = Path(tmpdir) / "review-log.json"
+            with patch("builtins.input", side_effect=["y"]):
+                with patch("sys.stdout", new_callable=io.StringIO) as mock_stdout:
+                    exit_code = main([
+                        "review", str(csv_path),
+                        "--today", "2026-09-18",
+                        "--log", str(log_path),
+                    ])
+            self.assertEqual(exit_code, 0)
+            output = mock_stdout.getvalue()
+            self.assertIn("BomCo | Engineer | 17 days quiet | https://example.com/bom", output)
 
 
 class ReviewDefaultTest(unittest.TestCase):
@@ -153,3 +169,7 @@ class ReviewDefaultTest(unittest.TestCase):
                              "--today", "2026-09-18", "--log", log])
         self.assertEqual(code, 0)
         build.assert_not_called()
+
+
+if __name__ == "__main__":
+    unittest.main()

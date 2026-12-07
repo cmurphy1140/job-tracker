@@ -1,6 +1,6 @@
 """Command line entry point:  python -m tracker_digest.cli sample/leads.csv
 
-Subcommands (milestone 3, see docs/milestone-3-design.md):
+Subcommands (see README):
   review  (the default) reviews the tracker and prints the digest; no Gmail.
   auth    one-time OAuth sign-in; stores the client secret and refresh token
           in the Keychain.
@@ -31,7 +31,7 @@ def _run_auth(args):
 
 
 def _review_tracker(args):
-    with open(args.csv_path, newline="", encoding="utf-8") as f:
+    with open(args.csv_path, newline="", encoding="utf-8-sig") as f:
         reader = csv.DictReader(f)
         rows = []
         for r in reader:

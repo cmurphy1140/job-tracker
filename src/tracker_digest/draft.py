@@ -1,9 +1,8 @@
 """Turn approved digest items into a Gmail-draft-ready raw message.
 
-Step 1 of milestone 3 (see docs/milestone-3-design.md): pure, standard-library
-only, no network, no credentials. `build_message` returns the base64url
-"raw" string the Gmail `users.drafts.create` call expects for its
-`message.raw` field. Nothing here talks to Gmail.
+Pure, standard-library only, no network, no credentials. `build_message`
+returns the base64url "raw" string the Gmail `users.drafts.create` call expects
+for its `message.raw` field. Nothing here talks to Gmail.
 """
 import base64
 from email.message import EmailMessage

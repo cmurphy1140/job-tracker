@@ -84,24 +84,38 @@ class _FakeCompleted:
 
 
 class TestWriteKeychainSecret(unittest.TestCase):
-    def test_calls_add_generic_password_with_the_secret_and_never_reads_it_back(self):
+    def test_passes_secret_via_stdin_hex_not_cli_argv(self):
         calls = []
 
         def fake_runner(args, **kwargs):
-            calls.append(args)
+            calls.append((args, kwargs))
             return _FakeCompleted(stdout="", returncode=0)
 
-        write_keychain_secret("tracker-digest-gmail-token", "shh-refresh-token", runner=fake_runner)
+        secret = '{"installed": {"client_secret": "shh-refresh-token"}}'
+        write_keychain_secret("tracker-digest-gmail-token", secret, runner=fake_runner)
 
         self.assertEqual(len(calls), 1)
-        args = calls[0]
-        self.assertIn("add-generic-password", args)
-        self.assertIn("tracker-digest-gmail-token", args)
-        self.assertIn("shh-refresh-token", args)
+        args, kwargs = calls[0]
+        self.assertEqual(args, ["security", "-i"])
+        self.assertNotIn(secret, " ".join(args))
+        self.assertNotIn("shh-refresh-token", " ".join(args))
+
+        stdin_cmd = kwargs["input"]
+        self.assertIn("add-generic-password", stdin_cmd)
+        self.assertIn('"tracker-digest-gmail-token"', stdin_cmd)
+        self.assertIn("-X " + secret.encode("utf-8").hex(), stdin_cmd)
+        self.assertIn("-U", stdin_cmd)
 
     def test_nonzero_exit_raises_keychain_error(self):
         def fake_runner(args, **kwargs):
             return _FakeCompleted(stdout="", returncode=1)
+
+        with self.assertRaises(KeychainError):
+            write_keychain_secret("tracker-digest-gmail-token", "value", runner=fake_runner)
+
+    def test_missing_security_binary_raises_keychain_error(self):
+        def fake_runner(args, **kwargs):
+            raise FileNotFoundError("security")
 
         with self.assertRaises(KeychainError):
             write_keychain_secret("tracker-digest-gmail-token", "value", runner=fake_runner)
